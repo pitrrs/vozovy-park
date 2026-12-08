@@ -230,7 +230,7 @@ async function loadPhoto(id){
   catch(e){ photoLoading[id]=false; }
 }
 
-const CATS = {truck:"Nákladní vozy", machine:"Stavební stroje", car:"Osobní auta"};
+const CATS = {truck:"Nákladní vozy", machine:"Stavební stroje", car:"Osobní auta", other:"Ostatní"};
 const catOf = v => (v&&CATS[v.category]) ? v.category : "truck";
 const isMach = v => catOf(v)==="machine";
 const U = v => isMach(v) ? "mth" : "km";
