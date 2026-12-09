@@ -177,6 +177,20 @@ legend{font-weight:700;padding:0 4px}
 .chips input{accent-color:var(--amber)}
 .row{display:grid;grid-template-columns:1fr 64px 100px 36px;gap:6px;align-items:center}
 .rowc{display:grid;grid-template-columns:1fr 150px 36px;gap:6px;align-items:center}
+.rowm{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr) 36px;gap:6px;align-items:center}
+.rowm input{font-weight:400;color:var(--ink);padding:10px 12px;border:1px solid var(--line);border-radius:6px;background:var(--bg);width:100%;min-height:44px}
+@media(max-width:480px){.rowm{grid-template-columns:minmax(0,1fr) 36px}.rowm .mv{grid-column:1;grid-row:2}.rowm .rm{grid-row:1/3;grid-column:2}}
+.manual{background:var(--surface);border:1px solid var(--line);border-radius:8px;margin-top:24px}
+.manual>summary{cursor:pointer;list-style:none;display:flex;gap:10px;align-items:baseline;flex-wrap:wrap;padding:12px 14px;min-height:48px}
+.manual>summary::-webkit-details-marker{display:none}
+.manual>summary::before{content:"▸";color:var(--muted);transition:transform .15s}
+.manual[open]>summary::before{transform:rotate(90deg)}
+.manual>summary h2{margin:0}
+.manual .mbody{padding:0 14px 14px;display:grid;gap:10px}
+.mtab{width:100%;border-collapse:collapse;font-size:15px}
+.mtab th,.mtab td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line);vertical-align:top}
+.mtab th{color:var(--muted);font-weight:600;width:45%}
+.mtab td{white-space:pre-wrap;overflow-wrap:anywhere}
 .rm{background:none;border:0;font-size:20px;color:var(--muted);cursor:pointer}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(84px + env(safe-area-inset-bottom,0px));background:var(--diesel);color:#fff;padding:10px 16px;border-radius:6px;z-index:50;max-width:90vw;box-shadow:0 4px 14px rgba(0,0,0,.3)}
 .empty{background:var(--surface);border:1px dashed var(--line);border-radius:8px;padding:20px;text-align:center;color:var(--muted)}
@@ -446,6 +460,10 @@ function renderVehicle(v){
   h+= dl.length? `<div class="due">${dl.map(x=>`<div class="due-row ${x.level}" style="cursor:default"><div class="what"><strong>${esc(x.label)}</strong><div class="small muted">${esc(x.sub)}</div></div><div class="when">${esc(x.when)}</div></div>`).join("")}</div>`
      : `<div class="calm">Termíny nejsou nastavené.${isService?" Doplňte je v „Upravit vůz“.":""}</div>`;
 
+  const man=(v.manual||[]).filter(r=>r&&r.k&&r.v);
+  h+=`<details class="manual" id="manD"${S.manOpen?" open":""}><summary><h2>Servisní manuál</h2><span class="small muted">${man.length?man.length+" "+plural(man.length,"údaj","údaje","údajů"):"zatím prázdný"}</span></summary><div class="mbody">
+    ${man.length?`<table class="mtab"><tbody>${man.map(r=>`<tr><th>${esc(r.k)}</th><td>${esc(r.v)}</td></tr>`).join("")}</tbody></table>`:`<p class="muted" style="margin:0">Zatím tu nic není. ${isService?"Zapište množství a typy olejů, kódy filtrů, rozměry pneu a další údaje pro servis.":"Údaje doplní servis."}</p>`}
+    ${isService?`<div><button class="btn ghost" id="manE">${man.length?"Upravit manuál":"Vyplnit manuál"}</button></div>`:""}</div></details>`;
   const svcLogs=logs.filter(l=>l.kind!=="repair"), reps=logs.filter(l=>l.kind==="repair");
   const linked=new Set(reps.flatMap(l=>l.fixed||[]));
   const soloD=doneD.filter(d=>!linked.has(d.id));
@@ -474,6 +492,8 @@ function renderVehicle(v){
   $("#rep").onclick=()=>defectForm(v.id);
   $("#vpB").onclick=()=>go("parts",v.id);
   $("#kmB").onclick=()=>kmForm(v);
+  $("#manD").ontoggle=e=>{ S.manOpen=e.target.open; };
+  if($("#manE")) $("#manE").onclick=()=>manualForm(v);
   if(isService){ const pi=$("#phIn");
     pi.onclick=()=>{ picking=true; const back=()=>setTimeout(()=>{ if(picking){ picking=false; if(renderPending){renderPending=false; render();} } },1500); window.addEventListener("focus",back,{once:true}); };
     pi.onchange=e=>{ const f=e.target.files&&e.target.files[0]; picking=false; if(f) changePhoto(v,f); if(renderPending){renderPending=false; render();} }; }
@@ -725,6 +745,24 @@ function vinForm(v){
       if(vin && vin.length!==17 && !await askConfirm(`VIN má ${vin.length} znaků místo 17. Uložit i tak?`,"Uložit")) return false;
       await db.doc("vehicles/"+v.id).update({vin:vin||null}); toast("VIN uloženo."); }});
 }
+const MANUAL_PRESETS = ["Motorový olej – typ","Motorový olej – množství","Převodovkový olej – typ a množství","Olej v nápravách – typ a množství","Chladicí kapalina – typ a množství","Hydraulický olej – typ a množství","Olejový filtr – kód","Palivový filtr – kód","Vzduchový filtr – kód","Pneumatiky – rozměr a tlak","Poznámky k servisu"];
+function manualForm(v){
+  const cur=(v.manual||[]).filter(r=>r&&r.k);
+  const rows=[...cur, ...MANUAL_PRESETS.filter(k=>!cur.some(r=>r.k===k)).map(k=>({k,v:""}))];
+  const row=(r={k:"",v:""})=>`<div class="rowm"><input name="mk" placeholder="Co (např. Motorový olej – typ)" value="${esc(r.k)}"><input class="mv" name="mv" placeholder="Hodnota (např. 10W-40, 38 l)" value="${esc(r.v)}"><button type="button" class="rm" aria-label="Odebrat řádek">×</button></div>`;
+  const f=sheet("Servisní manuál – "+(v.spz||v.name||""), `
+    <p class="small muted" style="margin:0">Vyplňte, co znáte. Prázdné řádky se neuloží. Názvy řádků můžete přepsat.</p>
+    <div id="mrows" style="display:grid;gap:8px">${rows.map(row).join("")}</div>
+    <button type="button" class="btn ghost" id="addM">+ Další údaj</button>`,
+  { submit:"Uložit manuál", onSubmit: async f=>{
+      const fd=new FormData(f), ks=fd.getAll("mk"), vs=fd.getAll("mv");
+      const manual=ks.map((k,i)=>({k:String(k).trim(), v:String(vs[i]||"").trim()})).filter(r=>r.k&&r.v);
+      await db.doc("vehicles/"+v.id).update({manual}); S.manOpen=true; toast("Servisní manuál uložen.");
+  }});
+  const bind=()=>$$(".rowm .rm",f).forEach(b=>b.onclick=()=>b.parentElement.remove());
+  $("#addM",f).onclick=()=>{ $("#mrows",f).insertAdjacentHTML("beforeend",row()); bind(); const ins=$$("#mrows input[name=mk]",f); ins[ins.length-1].focus(); };
+  bind();
+}
 function kmForm(v){
   sheet(isMach(v)?"Zapsat motohodiny":"Zapsat stav tachometru", `<div>${plateHTML(v.spz)} <span class="muted">naposledy ${fKmV(curKm(v),v)}</span></div><label class="f">Aktuální ${isMach(v)?"motohodiny":"km"}<input name="km" inputmode="numeric" required autofocus></label>`,
   { onSubmit: async f=>{ const km=num(new FormData(f).get("km")); if(!km){toast("Zadejte číslo.");return false;} if(isService&&km<(curKm(v)||0)){ const t=new Date().toISOString(); await db.doc("vehicles/"+v.id).update({km,kmSetAt:t}); await db.doc("readings/"+v.id).set({km,date:iso(),at:t,by:myId}); } else await saveReading(v.id,km); toast("Uloženo."); }});
@@ -786,7 +824,7 @@ function vehicleForm(v){
         oilDate:g("oilDate")||null, oilKm:num(fd.get("oilKm")), oilEveryKm:num(fd.get("oilEveryKm")), oilEveryMonths:num(fd.get("oilEveryMonths")),
         svcDate:g("svcDate")||null, svcKm:num(fd.get("svcKm")), svcEveryKm:num(fd.get("svcEveryKm")), svcEveryMonths:num(fd.get("svcEveryMonths")),
         custom:names.map((n,i)=>({name:String(n).trim(),date:dates[i]||null})).filter(c=>c.name), notes:g("notes")||null,
-        photo:x.photo||null, createdAt:x.createdAt||new Date().toISOString() };
+        photo:x.photo||null, manual:x.manual||[], createdAt:x.createdAt||new Date().toISOString() };
       const file=fd.get("photo");
       if(file&&file.size){ try{ data.photo=await uploadPhoto(file); }catch(e){ console.error(e); toast(errMsg(e)+" Vůz se uloží bez nové fotky."); } }
       const ref = v? db.doc("vehicles/"+v.id) : db.collection("vehicles").doc();
